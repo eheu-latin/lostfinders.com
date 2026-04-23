@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LostFinders.com | AI Object Scanner</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <style>
+        :root {
+            --bg-color: #050510;
+            --panel-bg: rgba(20, 20, 40, 0.8);
+            --primary: #00ffcc; /* Changed to a 'radar/sonar' green-cyan */
+            --secondary: #ff0055;
+            --text: #e0e0ff;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        header {
+            width: 100%;
+            padding: 20px;
+            text-align: center;
+            background: linear-gradient(90deg, #050510, var(--panel-bg), #050510);
+            border-bottom: 1px solid var(--primary);
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.2);
+        }
+
+        h1 { margin: 0; font-weight: 300; letter-spacing: 2px; }
+        h1 span { color: var(--primary); font-weight: bold; text-shadow: 0 0 10px var(--primary); }
+        .domain-ext { font-size: 0.5em; color: #888; }
+
+        nav {
+            margin-top: 15px;
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+        }
+
+        nav button {
+            background: none;
+            border: none;
+            color: var(--text);
+            font-size: 16px;
+            cursor: pointer;
+            padding: 5px 10px;
+            transition: 0.3s;
+            border-bottom: 2px solid transparent;
+        }
+
+        nav button.active, nav button:hover {
+            color: var(--primary);
+            border-bottom: 2px solid var(--primary);
+        }
+
+        .container {
+            width: 90%;
+            max-width: 800px;
+            margin-top: 30px;
+            display: none;
+        }
+
+        .active-section { display: block; }
+
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid var(--primary);
+            color: white;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+
+        input:focus { outline: none; box-shadow: 0 0 10px var(--primary); }
+
+        button.action-btn {
+            padding: 12px 20px;
+            background: linear-gradient(45deg, var(--primary), #0099ff);
+            border: none;
+            color: #000;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button.action-btn:hover {
+            box-shadow: 0 0 15px var(--primary);
+            transform: scale(1.05);
+        }
+
+        .camera-container {
+            position: relative;
+            width: 100%;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid var(--panel-bg);
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            background: #000;
+        }
+
+        video { width: 100%; display: block; }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .status {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            background: var(--panel-bg);
+            text-align: center;
+            border-left: 4px solid var(--primary);
+        }
+
+        .bargain-card {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            border-left: 4px solid var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Lost<span>Finders</span><span class="domain-ext">.com</span></h1>
+        <nav>
+            <button class="active" onclick="switchTab('radar')">Item Locator</button>
+            <button onclick="switchTab('bargain')">Bargain Hunter</button>
+        </nav>
+    </header>
+
+    <div id="radar" class="container active-section">
+        <div class="search-box">
+            <input type="text" id="targetObject" placeholder="What did you lose? (e.g., cell phone, bottle, keys...)">
+            <button class="action-btn" onclick="startScanning()">Activate Scanner</button>
+        </div>
+        
+        <div class="camera-container">
+            <video id="webcam" autoplay playsinline muted></video>
+            <canvas id="overlay"></canvas>
+        </div>
+        <div class="status" id="statusText">System ready. Enter an item and activate scanner.</div>
+    </div>
+
+    <div id="bargain" class="container">
+        <h2>Live Deal Scanner</h2>
+        <p>Scan a product to instantly compare prices across the web.</p>
+        <div class="search-box">
+            <input type="text" placeholder="Scan barcode or enter product name...">
+            <button class="action-btn">Find Deals</button>
+        </div>
+        
+        <div class="bargain-card">
+            <h3>Sony WH-1000XM5 Headphones</h3>
+            <p>Detected in room. Found online at <strong>$298.00</strong> (15% off standard retail).</p>
+            <button style="background:var(--primary); color:#000; font-weight:bold; border:none; padding:8px 12px; border-radius:3px; cursor:pointer;">View Deal</button>
+        </div>
+    </div>
+
+    <script>
+        // Tab Navigation
+        function switchTab(tabId) {
+            document.querySelectorAll('.container').forEach(el => el.classList.remove('active-section'));
+            document.querySelectorAll('nav button').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active-section');
+            event.target.classList.add('active');
+        }
+
+        // Object Detection Logic
+        const video = document.getElementById('webcam');
+        const canvas = document.getElementById('overlay');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('statusText');
+        const targetInput = document.getElementById('targetObject');
+        
+        let model = null;
+        let isScanning = false;
+
+        async function startScanning() {
+            if (isScanning) return;
+            isScanning = true;
+            statusText.innerText = "Loading Core AI Model... please wait.";
+            
+            // Load the COCO-SSD model
+            if (!model) {
+                model = await cocoSsd.load();
+            }
+            
+            statusText.innerText = "Requesting camera access...";
+            
+            // Start Webcam
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { facingMode: "environment" } 
+                    });
+                    video.srcObject = stream;
+                    
+                    video.onloadedmetadata = () => {
+                        canvas.width = video.videoWidth;
+                        canvas.height = video.videoHeight;
+                        statusText.innerText = "Camera active. Awaiting search query...";
+                        detectFrame();
+                    };
+                } catch (err) {
+                    statusText.innerText = "Error: Camera access denied or unavailable.";
+                    isScanning = false;
+                }
+            }
+        }
+
+        async function detectFrame() {
+            if (!isScanning) return;
+
+            const target = targetInput.value.toLowerCase().trim();
+            const predictions = await model.detect(video);
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            let foundTarget = false;
+
+            predictions.forEach(prediction => {
+                const objectName = prediction.class.toLowerCase();
+                
+                // ONLY draw if the user has typed something AND it matches the object
+                if (target !== "" && objectName.includes(target)) {
+                    foundTarget = true;
+                    
+                    const [x, y, width, height] = prediction.bbox;
+                    const text = `${prediction.class.toUpperCase()} FOUND! (${Math.round(prediction.score * 100)}% match)`;
+                    
+                    // Draw glowing box around the found item
+                    ctx.strokeStyle = '#00ffcc';
+                    ctx.lineWidth = 5;
+                    ctx.strokeRect(x, y, width, height);
+
+                    // Draw text label
+                    ctx.fillStyle = '#00ffcc';
+                    ctx.fillRect(x, y - 30, ctx.measureText(text).width + 10, 30);
+                    ctx.fillStyle = "#000";
+                    ctx.font = "bold 16px 'Segoe UI'";
+                    ctx.fillText(text, x + 5, y - 10);
+                }
+            });
+
+            // Update status text based on what is happening
+            if (target === "") {
+                statusText.innerText = "Camera active. Type what you lost above to reveal it.";
+            } else if (foundTarget) {
+                statusText.innerHTML = `<span style="color:var(--primary); font-weight:bold;">LOCATED: ${target.toUpperCase()} in frame!</span>`;
+            } else {
+                statusText.innerText = `Scanning area for: ${target}...`;
+            }
+
+            requestAnimationFrame(detectFrame);
+        }
+    </script>
+</body>
+</html>
